@@ -1,13 +1,16 @@
 # concurrency-tools
 
-compile and run the tests:
+Compile and run the tests:
 
 ```bash
 make test
 ```
 
-compile the test executable without running it:
+Compile the tests without running them:
 
 ```bash
 make
 ```
+
+Public headers are in `include/concurrency_tools/`, implementations are in
+`src/`, and tests are in `tests/`.

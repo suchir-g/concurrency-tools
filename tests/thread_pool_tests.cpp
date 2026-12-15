@@ -1,6 +1,6 @@
 #include <atomic>
 #include <iostream>
-#include "../thread-pool.hpp"
+#include <concurrency_tools/thread_pool.hpp>
 
 void assert(bool b)
 {
