@@ -11,13 +11,9 @@ void assert(bool b)
     }
 }
 
-/*
-    This fn is in the form of a thread_task - a void(void*) fn and a void* aux
-*/
-void increment_ctr(void *ctr_ptr)
+void increment_ctr(std::atomic<int> *counter, int amount)
 {
-    auto *counter = static_cast<std::atomic<int> *>(ctr_ptr);
-    counter->fetch_add(1);
+    counter->fetch_add(amount);
 }
 
 int main()
@@ -30,7 +26,7 @@ int main()
 
         for (int i = 0; i < 10; ++i)
         {
-            pool.run_function(increment_ctr, &completed);
+            pool.run_function(increment_ctr, &completed, 1);
         }
     }
 

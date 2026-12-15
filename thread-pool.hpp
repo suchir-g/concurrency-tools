@@ -2,24 +2,49 @@
 
 #include <deque>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
+#include <tuple>
+#include <type_traits>
+#include <utility>
 #include <vector>
 #include <condition_variable>
 
 struct job {
-    std::function<void(void *)> fn;
-    void *aux;
+    std::function<void()> fn;
 };
 
 class thread_pool {
 public:
     explicit thread_pool(int max_capacity);
-    void run_function(std::function<void(void *)> fn, void *aux);
+
+    template <typename F, typename... Args>
+    void run_function(F &&fn, Args &&...args)
+    {
+        using task_type = std::tuple<std::decay_t<F>, std::decay_t<Args>...>;
+        auto task = std::make_shared<task_type>(
+            std::forward<F>(fn), std::forward<Args>(args)...);
+
+        enqueue_job([task]() mutable
+                    {
+                        std::apply(
+                            [](auto &&callable, auto &&...params)
+                            {
+                                std::invoke(
+                                    std::forward<decltype(callable)>(callable),
+                                    std::forward<decltype(params)>(params)...);
+                            },
+                            std::move(*task));
+                    });
+    }
+
     void shut_down();
     ~thread_pool();
 
 private:
+    void enqueue_job(std::function<void()> fn);
+
     int max_capacity;
     std::vector<std::thread> threads; 
 
