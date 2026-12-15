@@ -1,7 +1,7 @@
 #include <thread-pool.hpp>
 
 /* Naive implementation:
-    threads spin, until waiting jobs is non empty. 
+    threads spin, until waiting jobs is non empty.
     they take that job, execute it and then return
 */
 
@@ -22,6 +22,8 @@ void thread_pool::run_function(std::function<void(void *)> fn, void *aux)
         telling one thread that they can now do work.
     */
 
+    std::lock_guard<std::mutex> guard(waiting_jobs_queue_lock);
+
     waiting_jobs.push_back({fn, aux});
     waiting_jobs_cv.notify_one();
 }
@@ -30,6 +32,7 @@ thread_pool::~thread_pool()
 {
 
     shutting_down = true;
+    waiting_jobs_cv.notify_all();
 
     for (auto &t : threads)
     {
@@ -48,22 +51,27 @@ thread_pool::~thread_pool()
 void thread_pool::thread_task(thread_pool *tp)
 {
     job curr_job;
+
     while (!tp->shutting_down)
     {
-        std::unique_lock<std::mutex> ul(tp->waiting_jobs_queue_lock);
-        tp->waiting_jobs_cv.wait(ul, [&]
-                                 { return tp->waiting_jobs.size() != 0; });
+        bool acquired_curr_job{};
+        // We only need the lock, when trying to grab an item from the queue
+        {
+            std::unique_lock<std::mutex> ul(tp->waiting_jobs_queue_lock);
+            tp->waiting_jobs_cv.wait(ul, [&]
+                                     { return (tp->waiting_jobs.size() > 0) || tp->shutting_down; });
 
-        /*
+            if (tp->waiting_jobs.size() > 0)
+            {
+                acquired_curr_job = true;
+                curr_job = tp->waiting_jobs.front();
+                tp->waiting_jobs.pop_front();
+            }
+        }
 
-            something can be prempted here, and waiting_jobs can become empty.
-            need to check if this is prevented by the unique lock, since we are in it's scope?
-
-        */
-
-        curr_job = tp->waiting_jobs.front();
-        tp->waiting_jobs.pop_front();
-
-        curr_job.fn(curr_job.aux);
+        if (acquired_curr_job)
+        {
+            curr_job.fn(curr_job.aux);
+        }
     }
 }

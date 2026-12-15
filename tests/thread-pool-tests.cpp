@@ -21,7 +21,7 @@ int global_counter;
 void increment_ctr(void *ctr_ptr)
 {
     int *int_ptr = (int *)ctr_ptr;
-    (*int_ptr)++;
+    (*int_ptr) = (*int_ptr) + 1;
 }
 
 int main()
@@ -39,6 +39,7 @@ int main()
         pool.run_function(increment_ctr, &global_counter);
     }
 
+    std::cout << global_counter << std::endl;
     assert(global_counter == 4);
 
     return 0;
