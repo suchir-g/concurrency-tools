@@ -16,6 +16,7 @@ class thread_pool {
 public:
     explicit thread_pool(int max_capacity);
     void run_function(std::function<void(void *)> fn, void *aux);
+    void shut_down();
     ~thread_pool();
 
 private:
@@ -28,6 +29,7 @@ private:
 
     std::mutex waiting_jobs_queue_lock{};
     std::condition_variable waiting_jobs_cv{};
+    std::mutex shutdown_lock{};
 
     bool shutting_down{};
 
