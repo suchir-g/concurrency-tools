@@ -5,15 +5,17 @@
 #include <mutex>
 #include <thread>
 #include <vector>
+#include <condition_variable>
 
 struct job {
-    std::function<void()> fn;
+    std::function<void(void *)> fn;
+    void *aux;
 };
 
 class thread_pool {
 public:
     explicit thread_pool(int max_capacity);
-    void run_function(std::function<void()> fn);
+    void run_function(std::function<void(void *)> fn, void *aux);
     ~thread_pool();
 
 private:
@@ -23,7 +25,11 @@ private:
     /* We need a lock on this, since access can be racy*/
     
     std::deque<job> waiting_jobs {};
-    std::mutex waiting_jobs_queue_lock {}; 
+
+    std::mutex waiting_jobs_queue_lock{};
+    std::condition_variable waiting_jobs_cv{};
+
+    bool shutting_down{};
 
     /* If you are waiting for something to be free, subscribe to this cond var.*/
     // std::condition_variable thread_waiter_cv; 

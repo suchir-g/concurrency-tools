@@ -15,13 +15,22 @@ thread_pool::thread_pool(int _max_capacity)
     }
 };
 
-void thread_pool::run_function(std::function<void()> fn)
+void thread_pool::run_function(std::function<void(void *)> fn, void *aux)
 {
-    waiting_jobs.push_back({fn});
+
+    /* Since we have pushed a new waiting job, we are in charge of
+        telling one thread that they can now do work.
+    */
+
+    waiting_jobs.push_back({fn, aux});
+    waiting_jobs_cv.notify_one();
 }
 
 thread_pool::~thread_pool()
 {
+
+    shutting_down = true;
+
     for (auto &t : threads)
     {
         if (t.joinable())
@@ -31,35 +40,30 @@ thread_pool::~thread_pool()
     }
 }
 
+/*
+    Runs per thread.
+    Implementing drain-based shutdown - i.e. when you shut this thread_pool down,
+    every function currently running will run till completion.
+*/
 void thread_pool::thread_task(thread_pool *tp)
 {
     job curr_job;
-    for (;;)
+    while (!tp->shutting_down)
     {
-        {
-            std::lock_guard<std::mutex> guard(tp->waiting_jobs_queue_lock);
-
-            if (tp->waiting_jobs.size() == 0)
-                continue;
-
-            /* In this section, we KNOW that waiting jobs is non empty.
-                We should take the first element, and then POP it from the deque.
-            */
-
-            curr_job = tp->waiting_jobs.front();
-            tp->waiting_jobs.pop_front();
-        }
+        std::unique_lock<std::mutex> ul(tp->waiting_jobs_queue_lock);
+        tp->waiting_jobs_cv.wait(ul, [&]
+                                 { return tp->waiting_jobs.size() != 0; });
 
         /*
-            We never use waiting_jobs again, so we can let go of the lock.
-            We should now run our function.
+
+            something can be prempted here, and waiting_jobs can become empty.
+            need to check if this is prevented by the unique lock, since we are in it's scope?
+
         */
 
-        curr_job.fn();
+        curr_job = tp->waiting_jobs.front();
+        tp->waiting_jobs.pop_front();
 
-        /*
-            Now our job has finished, we should simply keep spinning,
-            until we find something else.
-        */
+        curr_job.fn(curr_job.aux);
     }
 }
